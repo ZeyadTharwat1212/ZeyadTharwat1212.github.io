@@ -360,7 +360,7 @@
     running = false; reconvertDoc = null; stageNames(STAGE_IMG); batchQueue = []; batchTotal = 0;
     retryFn = retry || null; if (!retry) pages = [];
     var code = e && e.code ? String(e.code) : (e && e.message ? String(e.message).slice(0, 60) : '');
-    $('failMsg').textContent = Engine.errText(e) + (code ? ' (' + code + ')' : '');
+    $('failMsg').textContent = Engine.errText(e) + (code ? ' (' + code + ')' : '') + (e && e.detail ? '\n' + e.detail : '');   // v58: the service's own words, for Zeyad
     try { console.warn('kateb fail', e); } catch (x) {}
     show('fail');
   }
@@ -2689,7 +2689,7 @@
   /* ---------- installable app: home-screen icon, opens full screen ---------- */
   var installEvt = null;
   function standalone() { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; }
-  var APP_VER = '57';
+  var APP_VER = '58';
   (function () { var v = $('appVer'); if (v) v.textContent = 'v' + APP_VER; })();
   /* self-update: the site's version file is fetched past every cache; a newer site clears the app's caches
      and reloads once (never while a page is being read or reviewed). «تحديث» in the header does the same by hand. */

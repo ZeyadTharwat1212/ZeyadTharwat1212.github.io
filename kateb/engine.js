@@ -81,6 +81,8 @@ var Engine = (function () {
     if (b64Memo && b64Memo.has(blob)) return b64Memo.get(blob);
     var v = await blobToB64(blob); if (b64Memo) b64Memo.set(blob, v); return v;
   }
+  /* v58: the service's own error message, kept short, so a «model_400» on a screen can be diagnosed */
+  function apiMsg(t) { try { var j = JSON.parse(t); t = (j.error && j.error.message) || t; } catch (e) {} t = String(t || '').replace(/\s+/g, ' ').slice(0, 140); try { localStorage.setItem('kateb.lastApiErr', new Date().toISOString().slice(0, 16) + ' ' + t); } catch (e) {} return t; }
   async function generateClaude(key, prompt, blobs, opt) {
     if (spendGuard) spendGuard();
     var content = [];
@@ -91,7 +93,8 @@ var Engine = (function () {
     content.push({ type: 'text', text: prompt });
     var body = { model: opt.model || (opt.fast ? CLAUDE_FAST : opt.best ? CLAUDE_BEST : CLAUDE_MODEL), max_tokens: opt.maxTokens || 8192, messages: [{ role: 'user', content: content }],
       output_config: { effort: opt.effort || 'medium' } };
-    if (typeof opt.temperature === 'number') body.temperature = opt.temperature;          // v55: was silently dropped (read 2's diversity relied on it)
+    /* v58: NO temperature/top_p/top_k for Claude — the current models answer 400 to any of them (this broke every
+       reading since v55). opt.temperature is only used for Gemini. */
     /* the stable part (formulas, glossary) is cached across the calls of a page and across pages; the part that
        changes per page (earlier pages, learned words) comes after it so the cache still hits */
     if (opt.system || opt.context) {
@@ -107,7 +110,7 @@ var Engine = (function () {
       var r, headers = { 'Content-Type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' };
       if (fastLane) { body.speed = 'fast'; headers['anthropic-beta'] = 'fast-mode-2026-02-01'; } else delete body.speed;
       try {
-        r = await fetch(CLAUDE_API, { method: 'POST', headers: headers, body: JSON.stringify(body), signal: opt.signal });
+        r = await fetch(CLAUDE_API, { method: 'POST', headers: headers, body: JSON.stringify(body, function (k, v) { return k === '_stripped' ? undefined : v; }), signal: opt.signal });
       } catch (e) { if (e && e.name === 'AbortError') throw { code: 'cancelled' }; lastErr = { code: 'network' }; await sleep(2500); continue; }
       if (r.ok) {
         var j = await r.json();
@@ -125,7 +128,14 @@ var Engine = (function () {
       if (r.status === 529 || r.status >= 500) { await sleep(3000 * (attempt + 1)); lastErr = { code: 'server' }; continue; }
       if (r.status === 404 && body.model !== CLAUDE_MODEL) { body.model = CLAUDE_MODEL; continue; }
       if (r.status === 400 && fastLane && /speed|fast/i.test(t)) { fastLane = false; continue; }      // fast mode not available for this account → standard
-      lastErr = { code: 'model_' + r.status }; break;
+      /* v58: a setting the service no longer accepts → drop it and try once more instead of failing the page */
+      if (r.status === 400 && !body._stripped && /temperature|top_p|top_k|sampling|output_config|effort|cache_control|Extra inputs/i.test(t)) {
+        body._stripped = true; delete body.temperature; delete body.top_p; delete body.top_k;
+        if (/output_config|effort/i.test(t)) delete body.output_config;
+        if (/cache_control/i.test(t)) { body.messages[0].content.forEach(function (c) { delete c.cache_control; }); (body.system || []).forEach(function (c) { delete c.cache_control; }); }
+        continue;
+      }
+      lastErr = { code: 'model_' + r.status, detail: apiMsg(t) }; break;
     }
     throw lastErr || { code: 'unknown' };
   }
