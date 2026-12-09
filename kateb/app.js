@@ -215,8 +215,17 @@
   var BLUR = 18;                                               // strongest-edge strength below this (crisp text ≈ 140, 2px blur ≈ 10): warn
   function sharp(c) { try { return typeof Scan !== 'undefined' ? Scan.sharpness(c) : 99; } catch (e) { return 99; } }
   /* photos and PDFs chosen from files: same tray, same single «تحويل» button (photos cleaned, PDF pages left as they are) */
+  /* v59: preparing a photo takes 1-3 s on an older phone; say so on screen first, so the app never looks frozen */
+  async function prepNote() {
+    var n = $('prepNote'), t = $('tray');
+    if (!n && t && t.parentNode) { n = document.createElement('p'); n.id = 'prepNote'; n.className = 'prepnote'; n.setAttribute('role', 'status'); t.parentNode.insertBefore(n, t); }
+    if (n) { n.textContent = '⏳ جارٍ تجهيز الصورة… لحظة واحدة'; n.hidden = false; }
+    await new Promise(function (r) { requestAnimationFrame(function () { setTimeout(r, 0); }); });
+  }
+  function prepDone() { if ($('prepNote')) $('prepNote').hidden = true; }
   async function addFiles(files) {
     files.sort(function (a, b) { return a.name.localeCompare(b.name, undefined, { numeric: true }); });
+    await prepNote();
     try {
       for (var i = 0; i < files.length; i++) {
         var isPdf = files[i].type === 'application/pdf' || /\.pdf$/i.test(files[i].name), cs = await Engine.fileToCanvases(files[i]);
@@ -226,8 +235,9 @@
     renderTray(); $('tray').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
   function renderTray() {
+    prepDone();
     var box = $('shots'); if (!box) return;
-    box.innerHTML = shots.map(function (sh, i) { return '<div class="shot' + (blur[i] ? ' blur' : '') + '"><img alt="صفحة ' + (i + 1) + '" src="' + Engine.scaled(sh.clean, 260).toDataURL('image/jpeg', 0.7) + '"><span class="n">' + (i + 1) + '</span>' + (sh.quad ? '<span class="cut" title="تم قص الورقة وتعديل الميل">✂️</span>' : '') + (blur[i] ? '<span class="warn">غير واضحة</span>' : '') + (shots.length > 1 ? '<span class="mv">' + (i > 0 ? '<button type="button" data-mv="' + i + '" data-d="-1" aria-label="قبلها">→</button>' : '') + (i < shots.length - 1 ? '<button type="button" data-mv="' + i + '" data-d="1" aria-label="بعدها">←</button>' : '') + '</span>' : '') + '<button class="x" type="button" data-rm="' + i + '" aria-label="حذف الصفحة">✕</button><button class="view" type="button" data-view="' + i + '" aria-label="عرض الصفحة بعد التحسين">🔍 عرض</button></div>'; }).join('');
+    box.innerHTML = shots.map(function (sh, i) { return '<div class="shot' + (blur[i] ? ' blur' : '') + '"><img alt="صفحة ' + (i + 1) + '" src="' + (sh.thumb || (sh.thumb = Engine.scaled(sh.clean, 260).toDataURL('image/jpeg', 0.7))) + '"><span class="n">' + (i + 1) + '</span>' + (sh.quad ? '<span class="cut" title="تم قص الورقة وتعديل الميل">✂️</span>' : '') + (blur[i] ? '<span class="warn">غير واضحة</span>' : '') + (shots.length > 1 ? '<span class="mv">' + (i > 0 ? '<button type="button" data-mv="' + i + '" data-d="-1" aria-label="قبلها">→</button>' : '') + (i < shots.length - 1 ? '<button type="button" data-mv="' + i + '" data-d="1" aria-label="بعدها">←</button>' : '') + '</span>' : '') + '<button class="x" type="button" data-rm="' + i + '" aria-label="حذف الصفحة">✕</button><button class="view" type="button" data-view="' + i + '" aria-label="عرض الصفحة بعد التحسين">🔍 عرض</button></div>'; }).join('');
     var nb = blur.filter(Boolean).length;
     $('trayCount').textContent = shots.length === 1 ? 'صفحة واحدة جاهزة' : shots.length + ' صفحات جاهزة';
     $('blurNote').hidden = !nb; $('blurNote').textContent = nb ? 'الصورة غير واضحة. من فضلك التقط صورة أوضح (الصفحة ' + blur.map(function (b, i) { return b ? i + 1 : null; }).filter(Boolean).join('، ') + '). يمكنك حذفها وتصويرها مرة أخرى.' : '';
@@ -239,6 +249,7 @@
     $('moreBtn').addEventListener('click', function () { $('camFile').click(); });
     $('camFile').addEventListener('change', async function () {
       var f = this.files && this.files[0]; this.value = ''; if (!f) return;
+      await prepNote();
       try { var cs = await Engine.fileToCanvases(f); cs.forEach(function (c) { shots.push(shotOf(c, false)); blur.push(sharp(c) < BLUR); }); renderTray(); $('tray').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
       catch (e) { fail(e); }
     });
@@ -357,6 +368,7 @@
     run();
   }
   function fail(e, retry) {
+    prepDone();
     running = false; reconvertDoc = null; stageNames(STAGE_IMG); batchQueue = []; batchTotal = 0;
     retryFn = retry || null; if (!retry) pages = [];
     var code = e && e.code ? String(e.code) : (e && e.message ? String(e.message).slice(0, 60) : '');
@@ -1733,9 +1745,32 @@
 
   /* ---------- «ملفاتي السابقة», «المحذوفات», «الإعدادات», «تحسين خط اليد» ---------- */
   function when(t) { return new Date(t).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' }); }
+  /* v59: «ملفاتي» showed every page photo at full size (≈1 MB each) and rebuilt them all on every key typed in the search;
+     now each card gets a small picture made once per session, and the text preview is worked out once */
+  var thumbCache = {}, prevCache = {};
+  function docThumb(d) {
+    var src = d.pages && d.pages[0] && d.pages[0].img; if (!src) return '';
+    var k = d.id + ':' + (d.updated || 0); if (thumbCache[k]) return thumbCache[k];
+    if (String(src).length < 40000) return (thumbCache[k] = src);
+    var im = new Image(); im.decoding = 'async';
+    im.onload = function () {
+      try {
+        var w = im.naturalWidth, h = im.naturalHeight, k2 = Math.min(1, 160 / Math.max(w, h)), c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(w * k2)); c.height = Math.max(1, Math.round(h * k2)); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+        thumbCache[k] = c.toDataURL('image/jpeg', 0.7);
+        document.querySelectorAll('.doc[data-id="' + d.id + '"] .dthumb').forEach(function (b) { b.innerHTML = '<img alt="" src="' + thumbCache[k] + '">'; });
+      } catch (e) {}
+    };
+    im.src = src; return '';
+  }
+  function docPreview(d) {
+    var k = d.id + ':' + (d.updated || 0);
+    if (prevCache[k] === undefined) prevCache[k] = htmlText(d.pages && d.pages[0] ? d.pages[0].html : '').replace(/\s+/g, ' ').trim();
+    return prevCache[k];
+  }
   function docCard(d, trash) {
-    var img = d.pages && d.pages[0] && d.pages[0].img, n = d.pages ? d.pages.length : 0;
-    var preview = htmlText(d.pages && d.pages[0] ? d.pages[0].html : '').replace(/\s+/g, ' ').trim().slice(0, 90);
+    var img = docThumb(d), n = d.pages ? d.pages.length : 0;
+    var preview = docPreview(d).slice(0, 90);
     return '<article class="doc" data-id="' + d.id + '">' +
       '<div class="dthumb">' + (img ? '<img alt="" src="' + img + '">' : '<span>📄</span>') + '</div>' +
       '<div class="dbody"><b class="dname">' + escH(d.name) + '</b>' +
@@ -1803,7 +1838,7 @@
     Store.listDocs(MODE).then(function (ds) { filesAll = ds; drawFiles(); return Store.listTrash(MODE); }).then(function (ts) { $('trashCount').textContent = ts.length ? '(' + ts.length + ')' : ''; }).catch(function () { filesAll = []; drawFiles(); });
   }
   function drawFiles() {
-    var q = ($('filesSearch').value || '').trim(), ds = q ? filesAll.filter(function (d) { return (d.name || '').indexOf(q) >= 0 || htmlText(d.pages[0] ? d.pages[0].html : '').indexOf(q) >= 0; }) : filesAll;
+    var q = ($('filesSearch').value || '').trim(), ds = q ? filesAll.filter(function (d) { return (d.name || '').indexOf(q) >= 0 || docPreview(d).indexOf(q) >= 0; }) : filesAll;
     $('docList').innerHTML = ds.map(function (d) { return docCard(d, false); }).join('');
     $('filesEmpty').hidden = !!ds.length; $('filesEmpty').textContent = q ? 'لا يوجد ملف بهذا الاسم.' : 'لا توجد ملفات محفوظة بعد. كل ورقة تحوّلها تُحفظ هنا تلقائيًا.';
   }
@@ -1815,7 +1850,7 @@
     }).catch(function () { $('trashList').innerHTML = ''; $('trashEmpty').hidden = false; });
   }
   if ($('files')) {
-    $('filesSearch').addEventListener('input', drawFiles);
+    var searchT = 0; $('filesSearch').addEventListener('input', function () { clearTimeout(searchT); searchT = setTimeout(drawFiles, 200); });
     $('trashBtn').addEventListener('click', renderTrash);
     $('docList').addEventListener('click', function (e) {
       var b = e.target.closest('[data-act]'), card = e.target.closest('.doc'); if (!b || !card) return;
@@ -2689,7 +2724,7 @@
   /* ---------- installable app: home-screen icon, opens full screen ---------- */
   var installEvt = null;
   function standalone() { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; }
-  var APP_VER = '58';
+  var APP_VER = '59';
   (function () { var v = $('appVer'); if (v) v.textContent = 'v' + APP_VER; })();
   /* self-update: the site's version file is fetched past every cache; a newer site clears the app's caches
      and reloads once (never while a page is being read or reviewed). «تحديث» in the header does the same by hand. */

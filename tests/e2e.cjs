@@ -423,8 +423,9 @@ async function runMode(browser, base, file, answers, check, key, drive) {
     assert.strictEqual(await page.textContent('.doc .dname'), 'قضية أحمد');
     await page.evaluate(() => { window.prompt = () => 'عقد بيع الشقة'; });
     await page.click('.doc [data-act="rename"]'); await page.waitForFunction(() => document.querySelector('.doc .dname') && document.querySelector('.doc .dname').textContent === 'عقد بيع الشقة');
-    await page.fill('#filesSearch', 'ليس موجودًا'); assert.ok(await page.locator('#filesEmpty').isVisible()); assert.strictEqual(await page.locator('.doc').count(), 0);
-    await page.fill('#filesSearch', 'الشقة'); assert.strictEqual(await page.locator('.doc').count(), 1);
+    /* v59: the search waits 200 ms after the last key */
+    await page.fill('#filesSearch', 'ليس موجودًا'); await page.waitForSelector('#filesEmpty:not([hidden])'); assert.strictEqual(await page.locator('.doc').count(), 0);
+    await page.fill('#filesSearch', 'الشقة'); await page.waitForFunction(() => document.querySelectorAll('.doc').length === 1);
     await page.fill('#filesSearch', '');
     await page.click('.doc [data-act="trash"]');
     await page.waitForSelector('#filesEmpty:not([hidden])');

@@ -1,11 +1,11 @@
 /* Offline shell for kateb.html / hanan.html (installable app). Reading still needs the internet.
    Same-origin files: network first (updates arrive at once), cache as fallback.
    CDN libraries (versioned URLs): cache first. Gemini calls are never touched. */
-var CACHE = 'kateb-v58';
+var CACHE = 'kateb-v59';
 var SHELL = ['kateb.html', 'hanan.html', 'kateb.webmanifest', 'hanan.webmanifest',
-  'kateb/style.css?v=58', 'kateb/engine.js?v=58', 'kateb/verify.js?v=58', 'kateb/docx.js?v=58', 'kateb/exam.js?v=58', 'kateb/app.js?v=58',
-  'kateb/office.js?v=58', 'kateb/bank.js?v=58', 'kateb/arabic.js?v=58', 'kateb/scan.js?v=58', 'kateb/store.js?v=58', 'kateb/sync.js?v=58', 'kateb/learn.js?v=58', 'kateb/fields.js?v=58', 'kateb/memory.js?v=58', 'kateb/bank/memory.json?v=58', 'kateb/speech.js?v=58', 'kateb/localasr.js?v=58', 'kateb/geminilive.js?v=58', 'kateb/practice.js?v=58', 'kateb/teacher.js?v=58', 'kateb/vendor/temml.min.js?v=58', 'kateb/vendor/mathml2omml.js?v=58', 'kateb/vendor/temml.css?v=58', 'kateb/raster.js?v=58', 'kateb/dict.js?v=58', 'kateb/ocr.js?v=58', 'kateb/bank/glossary.json?v=58', 'kateb/templates/templates.json?v=58',
-  'kateb/templates/announce.docx?v=58', 'kateb/templates/gift.docx?v=58', 'kateb/templates/inherit_announce.docx?v=58', 'kateb/templates/inherit_request.docx?v=58', 'kateb/templates/iqrar.docx?v=58', 'kateb/templates/memo.docx?v=58', 'kateb/templates/price.docx?v=58', 'kateb/templates/reannounce.docx?v=58', 'kateb/templates/sahifa.docx?v=58', 'kateb/templates/sale.docx?v=58', 'kateb/templates/sihha.docx?v=58', 'kateb/templates/warning.docx?v=58',
+  'kateb/style.css?v=59', 'kateb/engine.js?v=59', 'kateb/verify.js?v=59', 'kateb/docx.js?v=59', 'kateb/exam.js?v=59', 'kateb/app.js?v=59',
+  'kateb/office.js?v=59', 'kateb/bank.js?v=59', 'kateb/arabic.js?v=59', 'kateb/scan.js?v=59', 'kateb/store.js?v=59', 'kateb/sync.js?v=59', 'kateb/learn.js?v=59', 'kateb/fields.js?v=59', 'kateb/memory.js?v=59', 'kateb/bank/memory.json?v=59', 'kateb/speech.js?v=59', 'kateb/localasr.js?v=59', 'kateb/geminilive.js?v=59', 'kateb/practice.js?v=59', 'kateb/teacher.js?v=59', 'kateb/vendor/temml.min.js?v=59', 'kateb/vendor/mathml2omml.js?v=59', 'kateb/vendor/temml.css?v=59', 'kateb/raster.js?v=59', 'kateb/dict.js?v=59', 'kateb/ocr.js?v=59', 'kateb/bank/glossary.json?v=59', 'kateb/templates/templates.json?v=59',
+  'kateb/templates/announce.docx?v=59', 'kateb/templates/gift.docx?v=59', 'kateb/templates/inherit_announce.docx?v=59', 'kateb/templates/inherit_request.docx?v=59', 'kateb/templates/iqrar.docx?v=59', 'kateb/templates/memo.docx?v=59', 'kateb/templates/price.docx?v=59', 'kateb/templates/reannounce.docx?v=59', 'kateb/templates/sahifa.docx?v=59', 'kateb/templates/sale.docx?v=59', 'kateb/templates/sihha.docx?v=59', 'kateb/templates/warning.docx?v=59',
   'kateb/icons/kateb-192.png', 'kateb/icons/hanan-192.png',
   'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js',
   ];   // v56: pdf.js (1.4 MB) is no longer precached — it is cached on first use

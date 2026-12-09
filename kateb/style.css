@@ -609,3 +609,4 @@ span.gname{border:0;background:none}
 #printRoot.marksprint{font-size:12pt}
 @media print{#printRoot.marksprint table{border-collapse:collapse;width:100%}#printRoot.marksprint th,#printRoot.marksprint td{border:1px solid #444;padding:3px 6px;text-align:center}}
 #failMsg{white-space:pre-line;overflow-wrap:anywhere}
+.prepnote{margin:.6rem 0;padding:.7rem 1rem;border-radius:12px;background:var(--card,#fff);font-weight:700;text-align:center}

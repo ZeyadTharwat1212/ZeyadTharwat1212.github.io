@@ -91,8 +91,14 @@ var Engine = (function () {
        decide, judge, check) then reads them at 5% of the price instead of paying for them again (same system + effort) */
     if (content.length && opt.cacheImages !== false) content[content.length - 1].cache_control = { type: 'ephemeral' };
     content.push({ type: 'text', text: prompt });
-    var body = { model: opt.model || (opt.fast ? CLAUDE_FAST : opt.best ? CLAUDE_BEST : CLAUDE_MODEL), max_tokens: opt.maxTokens || 8192, messages: [{ role: 'user', content: content }],
+    /* v59: the current models think before answering and that thinking counts toward max_tokens — a small cap could end
+       with no answer at all. The cap only limits; it costs nothing unless used, so it never goes below 1024 (Haiku, thinking off) / 8192 (Opus, Sonnet). Haiku's
+       small jobs (title, rotation) run with thinking off: faster, cheaper, and the whole budget goes to the answer. */
+    var body = { model: opt.model || (opt.fast ? CLAUDE_FAST : opt.best ? CLAUDE_BEST : CLAUDE_MODEL), max_tokens: 0, messages: [{ role: 'user', content: content }],
       output_config: { effort: opt.effort || 'medium' } };
+    var haiku = /claude-haiku/.test(body.model);
+    body.max_tokens = Math.max(haiku ? 1024 : 8192, opt.maxTokens || 8192);   // Opus/Sonnet may think first: leave them room
+    if (haiku && !/^(xhigh|max)$/.test(body.output_config.effort)) body.thinking = { type: 'disabled' };
     /* v58: NO temperature/top_p/top_k for Claude — the current models answer 400 to any of them (this broke every
        reading since v55). opt.temperature is only used for Gemini. */
     /* the stable part (formulas, glossary) is cached across the calls of a page and across pages; the part that
@@ -110,13 +116,15 @@ var Engine = (function () {
       var r, headers = { 'Content-Type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' };
       if (fastLane) { body.speed = 'fast'; headers['anthropic-beta'] = 'fast-mode-2026-02-01'; } else delete body.speed;
       try {
-        r = await fetch(CLAUDE_API, { method: 'POST', headers: headers, body: JSON.stringify(body, function (k, v) { return k === '_stripped' ? undefined : v; }), signal: opt.signal });
+        r = await fetch(CLAUDE_API, { method: 'POST', headers: headers, body: JSON.stringify(body, function (k, v) { return k === '_stripped' || k === '_grown' ? undefined : v; }), signal: opt.signal });
       } catch (e) { if (e && e.name === 'AbortError') throw { code: 'cancelled' }; lastErr = { code: 'network' }; await sleep(2500); continue; }
       if (r.ok) {
         var j = await r.json();
         if (j.usage) recordUsage((j.model || body.model) + ((j.usage.speed === 'fast' || body.speed === 'fast') ? ' ⚡' : ''), j.usage);
         var text = (j.content || []).filter(function (c) { return c.type === 'text'; }).map(function (c) { return c.text; }).join('');
         if (j.stop_reason === 'refusal') throw { code: 'SAFETY' };
+        /* v59: the whole budget went to thinking → once more with 4× the room (only what is used is paid) */
+        if (!text && j.stop_reason === 'max_tokens' && !body._grown) { body._grown = true; body.max_tokens = Math.min(64000, body.max_tokens * 4); continue; }
         if (!text) { lastErr = { code: j.stop_reason || 'empty' }; break; }
         return { text: text, model: j.model || body.model, truncated: j.stop_reason === 'max_tokens' };
       }
@@ -129,8 +137,9 @@ var Engine = (function () {
       if (r.status === 404 && body.model !== CLAUDE_MODEL) { body.model = CLAUDE_MODEL; continue; }
       if (r.status === 400 && fastLane && /speed|fast/i.test(t)) { fastLane = false; continue; }      // fast mode not available for this account → standard
       /* v58: a setting the service no longer accepts → drop it and try once more instead of failing the page */
-      if (r.status === 400 && !body._stripped && /temperature|top_p|top_k|sampling|output_config|effort|cache_control|Extra inputs/i.test(t)) {
+      if (r.status === 400 && !body._stripped && /temperature|top_p|top_k|sampling|output_config|effort|cache_control|thinking|Extra inputs/i.test(t)) {
         body._stripped = true; delete body.temperature; delete body.top_p; delete body.top_k;
+        if (/thinking/i.test(t)) delete body.thinking;
         if (/output_config|effort/i.test(t)) delete body.output_config;
         if (/cache_control/i.test(t)) { body.messages[0].content.forEach(function (c) { delete c.cache_control; }); (body.system || []).forEach(function (c) { delete c.cache_control; }); }
         continue;
@@ -210,8 +219,9 @@ var Engine = (function () {
     var bmp;
     try { bmp = await createImageBitmap(f, { imageOrientation: 'from-image' }); }
     catch (e) { bmp = await new Promise(function (res, rej) { var im = new Image(); im.onload = function () { res(im); }; im.onerror = function () { rej({ code: 'badimg' }); }; im.src = URL.createObjectURL(f); }); }
-    /* v53: a 50-megapixel phone photo is 200 MB as a canvas; 3200 px on the long side keeps every letter for the reader */
-    var k = Math.min(1, 3200 / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
+    /* v53: a 50-megapixel phone photo is 200 MB as a canvas. v59: 2400 px (was 3200): Claude receives at most 1568 px per
+       image, and every page strip is width-limited, so the reader gets exactly the same pixels — at 45% less memory per photo */
+    var k = Math.min(1, 2400 / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
     c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
     var g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(bmp, 0, 0, c.width, c.height);
     try { if (bmp.close) bmp.close(); } catch (e) {}
